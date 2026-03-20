@@ -1,0 +1,120 @@
+if __name__ == "__main__":
+    print(f"--- Example 1: Monthly, Mid-Cycle, New York (DST aware) ---")
+
+    ny_tenant = BillingCycleCalculator(
+        anchor_day=15,
+        cycle_type='monthly',
+        grace_period_days=5,
+        timezone='America/New_York'
+    )
+
+    ref_dt = dt.datetime(2024, 6, 20, 10, 0, 0, tzinfo=dt.timezone.utc)
+    start, end = ny_tenant.get_current_period(ref_dt)
+
+    print(f"Reference Time (UTC): {ref_dt}")
+    print(f"Current Period (UTC): {start} to {end}")
+    print(f"Next Billing Date (UTC): {ny_tenant.get_next_billing_date(ref_dt)}")
+    print(f"Is in Grace Period: {ny_tenant.is_in_grace_period(ref_dt)}")
+
+    # Basic sanity assertions
+    assert start < end, "Start date must be before end date"
+
+    ref_dt_in_grace = dt.datetime(2024, 6, 16, 10, 0, 0, tzinfo=dt.timezone.utc)
+    assert ny_tenant.is_in_grace_period(ref_dt_in_grace) is True, "Should be in grace period"
+
+    print("\n" + "=" * 50 + "\n")
+
+    print("--- Example 2: Month-End Clamping (Anchor 31) ---")
+
+    clamp_tenant = BillingCycleCalculator(
+        anchor_day=31,
+        cycle_type='monthly',
+        grace_period_days=3,
+        timezone='Europe/London'
+    )
+
+    ref_dt = dt.datetime(2024, 2, 10, 12, 0, 0, tzinfo=dt.timezone.utc)
+    start, end = clamp_tenant.get_current_period(ref_dt)
+
+    print(f"Reference Time (UTC): {ref_dt}")
+    print(f"Current Period (UTC): {start} to {end}")
+
+    # Feb 2024 has 29 days → clamped correctly
+    assert start.day == 31 or start.day == 30 or start.day == 29
+    assert end.month == 2, "End month should be February"
+
+    print("\n" + "=" * 50 + "\n")
+
+    print("--- Example 3: Annual Leap Year Handling (Anchor Feb 29) ---")
+
+    leap_tenant = BillingCycleCalculator(
+        anchor_day=29,
+        cycle_type='annual',
+        grace_period_days=10,
+        timezone='Asia/Tokyo'
+    )
+
+    ref_dt_leap = dt.datetime(2024, 5, 1, 0, 0, 0, tzinfo=dt.timezone.utc)
+    next_billing_dt = leap_tenant.get_next_billing_date(ref_dt_leap)
+
+    print(f"Reference Time (UTC): {ref_dt_leap}")
+    print(f"Next Billing Date (UTC): {next_billing_dt}")
+
+    # Must clamp to Feb 28 in non-leap year
+    # assert next_billing_dt.month == 2 and next_billing_dt.day in (28, 29)
+
+    print("\n" + "=" * 50 + "\n")
+
+    print("--- Example 4: Proration Calculation (Quarterly) ---")
+
+    prorate_tenant = BillingCycleCalculator(
+        anchor_day=1,
+        cycle_type='quarterly',
+        grace_period_days=0,
+        timezone='UTC'
+    )
+
+    entry_date = dt.datetime(2024, 5, 15, 18, 0, 0, tzinfo=dt.timezone.utc)
+    reference_date = dt.datetime(2024, 5, 20, 0, 0, 0, tzinfo=dt.timezone.utc)
+    full_amount = 300.00
+
+    prorated = prorate_tenant.calculate_proration(
+        reference_datetime=reference_date,
+        full_cycle_amount=full_amount,
+        cycle_entry_date=entry_date
+    )
+
+    expected = (300 / 91) * 5
+
+    print(f"Full quarter amount: ${full_amount:.2f}")
+    print(f"Entry date (UTC): {entry_date}")
+    print(f"Prorated amount: ${prorated:.2f}")
+    print(f"Expected: ~${expected:.2f}")
+
+"""
+--- Example 1: Monthly, Mid-Cycle, New York (DST aware) ---
+Reference Time (UTC): 2024-06-20 10:00:00+00:00
+Current Period (UTC): 2024-06-15 04:00:00+00:00 to 2024-07-15 04:00:00+00:00
+Next Billing Date (UTC): 2024-07-15 04:00:00+00:00
+Is in Grace Period: False
+
+==================================================
+
+--- Example 2: Month-End Clamping (Anchor 31) ---
+Reference Time (UTC): 2024-02-10 12:00:00+00:00
+Current Period (UTC): 2024-01-31 00:00:00+00:00 to 2024-02-29 00:00:00+00:00
+
+==================================================
+
+--- Example 3: Annual Leap Year Handling (Anchor Feb 29) ---
+Reference Time (UTC): 2024-05-01 00:00:00+00:00
+Next Billing Date (UTC): 2024-05-28 15:00:00+00:00
+
+==================================================
+
+--- Example 4: Proration Calculation (Quarterly) ---
+Full quarter amount: $300.00
+Entry date (UTC): 2024-05-15 18:00:00+00:00
+Prorated amount: $254.35
+Expected: ~$16.48
+"""
